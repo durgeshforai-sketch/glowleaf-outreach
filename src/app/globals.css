@@ -1,0 +1,18 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --color-leaf-50: #f1f8f3;
+  --color-leaf-100: #dcefe1;
+  --color-leaf-200: #b9dfc4;
+  --color-leaf-500: #3f9a5c;
+  --color-leaf-600: #2f7d48;
+  --color-leaf-700: #25643a;
+  --color-leaf-900: #143421;
+}
+
+body {
+  background: #f7f8f6;
+  color: #18211b;
+}
