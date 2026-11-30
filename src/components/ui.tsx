@@ -30,9 +30,9 @@ export function Badge({ value, label }: { value: string; label?: string }) {
 
 export function Card({ title, action, children, className = "" }: { title?: ReactNode; action?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={`bg-white rounded-xl border border-gray-200 shadow-sm ${className}`}>
+    <section className={`bg-white/90 backdrop-blur rounded-2xl border border-gray-200/80 shadow-[0_1px_2px_rgba(16,24,20,0.04),0_8px_24px_-12px_rgba(16,24,20,0.08)] fade-up ${className}`}>
       {(title || action) && (
-        <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-gray-100">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-gray-100">
           <h2 className="text-sm font-semibold text-gray-800">{title}</h2>
           {action}
         </div>
@@ -42,13 +42,55 @@ export function Card({ title, action, children, className = "" }: { title?: Reac
   );
 }
 
-export function Kpi({ label, value, hint, tone = "text-gray-900" }: { label: string; value: ReactNode; hint?: ReactNode; tone?: string }) {
+export function Kpi({
+  label,
+  value,
+  hint,
+  tone = "text-gray-900",
+  icon,
+  accent,
+}: {
+  label: string;
+  value: ReactNode;
+  hint?: ReactNode;
+  tone?: string;
+  icon?: ReactNode;
+  accent?: string;
+}) {
   return (
-    <div className="bg-white rounded-xl border border-gray-200 shadow-sm px-4 py-3">
-      <div className="text-xs text-gray-500">{label}</div>
-      <div className={`text-2xl font-semibold mt-0.5 tabular-nums ${tone}`}>{value}</div>
+    <div className="relative overflow-hidden bg-white/90 rounded-2xl border border-gray-200/80 shadow-[0_1px_2px_rgba(16,24,20,0.04)] px-4 py-3 fade-up">
+      {accent && <span className={`absolute inset-x-0 top-0 h-0.5 ${accent}`} />}
+      <div className="flex items-center justify-between gap-2 text-xs text-gray-500">
+        <span>{label}</span>
+        {icon && <span className="text-gray-400">{icon}</span>}
+      </div>
+      <div className={`text-2xl font-semibold mt-1 tabular-nums tracking-tight ${tone}`}>{value}</div>
       {hint && <div className="text-[11px] text-gray-500 mt-0.5">{hint}</div>}
     </div>
+  );
+}
+
+const INTENT_STYLE: Record<string, string> = {
+  accept: "bg-emerald-50 text-emerald-800 ring-emerald-200",
+  counter: "bg-sky-50 text-sky-800 ring-sky-200",
+  decline: "bg-rose-50 text-rose-800 ring-rose-200",
+  opt_out: "bg-rose-50 text-rose-800 ring-rose-200",
+  unclear: "bg-gray-100 text-gray-700 ring-gray-200",
+};
+const INTENT_LABEL: Record<string, string> = {
+  accept: "Accepts",
+  counter: "Counter-offer",
+  decline: "Declines",
+  opt_out: "Opt-out",
+  unclear: "Unclear",
+  question: "Question",
+};
+
+export function IntentPill({ intent }: { intent: string }) {
+  return (
+    <span className={`inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-semibold ring-1 ring-inset ${INTENT_STYLE[intent] || "bg-violet-50 text-violet-800 ring-violet-200"}`}>
+      {INTENT_LABEL[intent] || intent}
+    </span>
   );
 }
 

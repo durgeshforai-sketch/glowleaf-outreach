@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertTriangle, Download, FileSpreadsheet, Loader2, UploadCloud } from "lucide-react";
+import { AlertTriangle, ArrowRight, Bot, CheckCircle2, Download, FileSpreadsheet, Flag, IndianRupee, Loader2, Mail, PlayCircle, Sparkles, UploadCloud, Users } from "lucide-react";
 import { Badge, Card, Kpi, ago, inr } from "@/components/ui";
 
 interface Issue {
@@ -35,7 +35,7 @@ export default function Dashboard() {
   const [campaigns, setCampaigns] = useState<CampaignRow[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [file, setFile] = useState<File | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
   const [drag, setDrag] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; errors?: Issue[]; warnings?: Issue[]; error?: string; campaign_id?: string; manager_notified?: boolean } | null>(null);
   const [manager, setManager] = useState("");
@@ -70,13 +70,13 @@ export default function Dashboard() {
     };
   }, [load]);
 
-  async function upload() {
-    if (!file) return;
-    setBusy(true);
+  async function upload(f: File | null = file, label = "upload") {
+    if (!f) return;
+    setBusy(label);
     setResult(null);
     try {
       const fd = new FormData();
-      fd.append("file", file);
+      fd.append("file", f);
       const r = await fetch("/api/upload", { method: "POST", body: fd });
       const j = await r.json().catch(() => ({ ok: false, error: `Server returned ${r.status}` }));
       setResult(j);
@@ -85,7 +85,21 @@ export default function Dashboard() {
     } catch (e) {
       setResult({ ok: false, error: (e as Error).message });
     } finally {
-      setBusy(false);
+      setBusy(null);
+    }
+  }
+
+  async function runDemo(kind: "scenario" | "sample") {
+    setBusy(kind);
+    setResult(null);
+    try {
+      const r = await fetch(sampleHref(kind));
+      if (!r.ok) throw new Error(`Could not build the ${kind} file (${r.status})`);
+      const blob = await r.blob();
+      await upload(new File([blob], kind === "scenario" ? "Demo_scenario.xlsx" : "Sample_roster.xlsx", { type: blob.type }), kind);
+    } catch (e) {
+      setResult({ ok: false, error: (e as Error).message });
+      setBusy(null);
     }
   }
 
@@ -98,13 +112,65 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-gray-900">Creator outreach</h1>
-        <p className="text-sm text-gray-600 mt-1 max-w-3xl">
-          Upload the campaign roster. The assistant emails every creator, reads their replies, agrees fees within the approved budget, and
-          escalates anything outside the brief to the manager. Every creator ends up confirmed or accounted for, and the manager gets a single summary.
-        </p>
-      </div>
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-leaf-800 via-leaf-700 to-leaf-600 text-white p-6 sm:p-8 shadow-lg fade-up">
+        <div className="absolute -right-16 -top-16 w-72 h-72 rounded-full bg-white/10 blur-2xl" />
+        <div className="absolute right-24 -bottom-24 w-64 h-64 rounded-full bg-amber-200/10 blur-2xl" />
+        <div className="relative grid lg:grid-cols-5 gap-6 items-center">
+          <div className="lg:col-span-3">
+            <div className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.14em] text-leaf-100 bg-white/10 rounded-full px-2.5 py-1">
+              <Sparkles size={12} /> Locking creator collaborations
+            </div>
+            <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight mt-3">Every creator confirmed or accounted for.</h1>
+            <p className="text-sm sm:text-base text-leaf-50/90 mt-3 max-w-2xl">
+              Upload the campaign roster. The assistant emails every creator, reads their replies, agrees fees inside the approved budget,
+              escalates anything outside the brief, and sends the manager one summary.
+            </p>
+            <div className="flex flex-wrap gap-2 mt-5">
+              <button
+                onClick={() => runDemo("scenario")}
+                disabled={!!busy}
+                className="inline-flex items-center gap-2 rounded-xl bg-white text-leaf-800 hover:bg-leaf-50 text-sm font-semibold px-4 py-2.5 shadow-sm disabled:opacity-60"
+              >
+                {busy === "scenario" ? <Loader2 size={16} className="animate-spin" /> : <PlayCircle size={16} />}
+                {busy === "scenario" ? "Running the negotiation…" : "Run the full demo"}
+              </button>
+              <button
+                onClick={() => runDemo("sample")}
+                disabled={!!busy}
+                className="inline-flex items-center gap-2 rounded-xl bg-white/10 hover:bg-white/20 ring-1 ring-inset ring-white/30 text-sm font-medium px-4 py-2.5 disabled:opacity-60"
+              >
+                {busy === "sample" ? <Loader2 size={16} className="animate-spin" /> : <Users size={16} />}
+                {busy === "sample" ? "Sending invites…" : "Start a live campaign"}
+              </button>
+            </div>
+            <p className="text-[11px] text-leaf-100/80 mt-2">
+              Full demo: 7 creators with scripted replies, finished in about 30 seconds. Live campaign: 7 invites go out and you reply as each creator.
+              {manager ? ` Manager emails go to ${manager}.` : " Add a manager email below to receive the escalation and summary emails."}
+            </p>
+          </div>
+          <ol className="lg:col-span-2 grid gap-2 text-sm">
+            {[
+              [UploadCloud, "Upload", "Roster checked. Broken files are rejected and nothing is sent."],
+              [Mail, "Invite", "Every creator is offered the standard fee. Subjects start with [INV-xxx]."],
+              [Bot, "AI reads, rules decide", "Gemini labels each reply. Code decides the fee and never passes the max."],
+              [Flag, "Manager", "ESCALATION for exclusivity or ad rights, then one Creator outreach summary."],
+            ].map(([Icon, t, d], i) => {
+              const I = Icon as typeof Mail;
+              return (
+                <li key={i} className="flex gap-3 rounded-xl bg-white/10 ring-1 ring-inset ring-white/15 p-3">
+                  <span className="w-7 h-7 shrink-0 rounded-lg bg-white/15 grid place-items-center">
+                    <I size={15} />
+                  </span>
+                  <span>
+                    <span className="font-medium">{t as string}</span>
+                    <span className="block text-xs text-leaf-50/80">{d as string}</span>
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+        </div>
+      </section>
 
       <div className="grid lg:grid-cols-3 gap-4">
         <Card title="Upload roster" className="lg:col-span-2">
@@ -138,12 +204,12 @@ export default function Dashboard() {
           </div>
           <div className="flex items-center gap-3 mt-4">
             <button
-              disabled={!file || busy}
-              onClick={upload}
+              disabled={!file || !!busy}
+              onClick={() => upload()}
               className="inline-flex items-center gap-2 rounded-lg bg-leaf-600 hover:bg-leaf-700 disabled:opacity-40 text-white text-sm font-medium px-4 py-2"
             >
-              {busy ? <Loader2 size={16} className="animate-spin" /> : <UploadCloud size={16} />}
-              {busy ? "Checking and sending invites…" : "Upload and start outreach"}
+              {busy === "upload" ? <Loader2 size={16} className="animate-spin" /> : <UploadCloud size={16} />}
+              {busy === "upload" ? "Checking and sending invites…" : "Upload and start outreach"}
             </button>
             {file && !busy && (
               <button className="text-sm text-gray-500 hover:text-gray-800" onClick={() => setFile(null)}>
@@ -218,18 +284,29 @@ export default function Dashboard() {
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-        <Kpi label="Campaigns" value={live.length} hint={`${(campaigns || []).length - live.length} rejected uploads`} />
-        <Kpi label="Invitations" value={sum("invitations")} hint={`${sum("in_progress")} still in progress`} />
-        <Kpi label="Confirmed" value={confirmed} tone="text-emerald-700" />
-        <Kpi label="Escalated to manager" value={sum("escalated")} tone="text-amber-700" />
-        <Kpi label="Confirmed spend" value={inr(spend)} hint={`avg ${inr(avg)} per creator`} />
-        <Kpi label="Declined / no response" value={`${sum("declined")} / ${sum("no_response")}`} />
+        <Kpi label="Campaigns" value={live.length} hint={`${(campaigns || []).length - live.length} rejected uploads`} icon={<FileSpreadsheet size={14} />} accent="bg-leaf-500" />
+        <Kpi label="Invitations" value={sum("invitations")} hint={`${sum("in_progress")} still in progress`} icon={<Mail size={14} />} accent="bg-sky-400" />
+        <Kpi label="Confirmed" value={confirmed} tone="text-emerald-700" icon={<CheckCircle2 size={14} />} accent="bg-emerald-500" />
+        <Kpi label="Escalated to manager" value={sum("escalated")} tone="text-amber-700" icon={<Flag size={14} />} accent="bg-amber-400" />
+        <Kpi label="Confirmed spend" value={inr(spend)} hint={`avg ${inr(avg)} per creator`} icon={<IndianRupee size={14} />} accent="bg-leaf-700" />
+        <Kpi label="Declined / no response" value={`${sum("declined")} / ${sum("no_response")}`} accent="bg-rose-400" />
       </div>
 
       <Card title="Campaign uploads" action={<span className="text-xs text-gray-500">Auto-refreshes every 15s</span>}>
         {loadError && <p className="text-sm text-rose-700">Could not load campaigns: {loadError}</p>}
         {!campaigns && !loadError && <p className="text-sm text-gray-500">Loading…</p>}
-        {campaigns && !campaigns.length && <p className="text-sm text-gray-500">No uploads yet. Download the sample roster above and upload it to try it out.</p>}
+        {campaigns && !campaigns.length && (
+          <div className="text-center py-10">
+            <div className="mx-auto w-12 h-12 rounded-2xl bg-leaf-50 text-leaf-600 grid place-items-center">
+              <FileSpreadsheet size={22} />
+            </div>
+            <p className="mt-3 font-medium text-gray-800">No campaigns yet</p>
+            <p className="text-sm text-gray-500 mt-1">Upload a roster above, or press Run the full demo to watch a whole negotiation.</p>
+            <button onClick={() => runDemo("scenario")} disabled={!!busy} className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-leaf-700 hover:text-leaf-900">
+              Run the full demo <ArrowRight size={14} />
+            </button>
+          </div>
+        )}
         {!!campaigns?.length && (
           <div className="overflow-x-auto -mx-4">
             <table className="w-full text-sm">

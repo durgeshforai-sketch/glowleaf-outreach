@@ -17,8 +17,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="min-h-full flex flex-col font-sans">
         <Nav />
         <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-6">{children}</main>
-        <footer className="text-xs text-gray-500 text-center py-6">
-          Glowleaf Skincare · Creator outreach assistant · AI reads replies, rules decide fees, the manager decides exceptions
+        <footer className="border-t border-gray-200/70 mt-6">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 text-xs text-gray-500 flex flex-wrap items-center justify-between gap-2">
+            <span>Glowleaf Skincare · Creator outreach assistant</span>
+            <span>The AI reads replies · the rules decide fees · the manager decides exceptions</span>
+          </div>
         </footer>
       </body>
     </html>

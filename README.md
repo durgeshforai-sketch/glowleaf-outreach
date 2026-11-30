@@ -31,6 +31,10 @@ Every creator email subject starts with the invite ID, e.g. `[INV-001] Collabora
 
 **Broken files are rejected before anything is sent.** This covers a missing sheet or column, an invitation for a creator not on the list, a creator with no or an invalid email, an invitation with no or an invalid manager email, non-numeric or negative fees, max below standard, duplicate IDs, unreadable deadlines, empty sheets, and non-Excel files. The manager is emailed the full list of problems, and the dashboard and API show it too.
 
+## Try it in one click
+
+Open the dashboard and press **Run the full demo**. Seven creators are invited and reply with scripted messages (accept, counter above the max, exclusivity request, unclear, decline, opt-out, silence), and the run finishes in about 30 seconds. **Start a live campaign** sends the same seven invites without replies, so you can answer as each creator from the reply simulator on the campaign page. Enter a manager email first to receive the escalation and summary emails.
+
 ## Input format
 
 `Creators` sheet: `creator_id, name, email, niche, standard_fee, max_fee`

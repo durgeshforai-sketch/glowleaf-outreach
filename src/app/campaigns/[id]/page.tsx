@@ -2,8 +2,8 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, ArrowLeft, Bot, Check, Clock, Copy, FastForward, Inbox, Loader2, Mail, MailOpen, RefreshCw, Send, ShieldCheck, SkipForward } from "lucide-react";
-import { Badge, Card, DeliveryTag, KIND_LABEL, Kpi, STATE_TO_STATUS, ago, inr, time } from "@/components/ui";
+import { AlertTriangle, ArrowLeft, Bot, Check, CheckCircle2, Clock, Copy, FastForward, Flag, Hourglass, Inbox, IndianRupee, Loader2, Mail, MailOpen, RefreshCw, Send, ShieldCheck, SkipForward, UserX, XCircle } from "lucide-react";
+import { Badge, Card, DeliveryTag, IntentPill, KIND_LABEL, Kpi, STATE_TO_STATUS, ago, inr, time } from "@/components/ui";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = any;
@@ -186,20 +186,22 @@ export default function CampaignPage() {
       ) : (
         <>
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-            <Kpi label="Confirmed" value={count("confirmed")} tone="text-emerald-700" />
-            <Kpi label="Declined" value={count("declined")} tone="text-rose-700" hint={`${invs.filter((i) => i.opted_out).length} asked not to be emailed`} />
-            <Kpi label="Escalated" value={count("escalated")} tone="text-amber-700" hint="Waiting on manager" />
-            <Kpi label="No response" value={count("no_response")} tone="text-gray-600" />
-            <Kpi label="In progress" value={count("awaiting_reply")} tone="text-sky-700" hint={`${closed}/${invs.length} accounted for`} />
+            <Kpi label="Confirmed" value={count("confirmed")} tone="text-emerald-700" icon={<CheckCircle2 size={14} />} accent="bg-emerald-500" />
+            <Kpi label="Declined" value={count("declined")} tone="text-rose-700" icon={<XCircle size={14} />} accent="bg-rose-400" hint={`${invs.filter((i) => i.opted_out).length} asked not to be emailed`} />
+            <Kpi label="Escalated" value={count("escalated")} tone="text-amber-700" hint="Waiting on manager" icon={<Flag size={14} />} accent="bg-amber-400" />
+            <Kpi label="No response" value={count("no_response")} tone="text-gray-600" icon={<UserX size={14} />} accent="bg-gray-400" />
+            <Kpi label="In progress" value={count("awaiting_reply")} tone="text-sky-700" icon={<Hourglass size={14} />} accent="bg-sky-400" hint={`${closed}/${invs.length} accounted for`} />
             <Kpi
               label="Confirmed spend"
               value={inr(spend)}
+              icon={<IndianRupee size={14} />}
+              accent="bg-leaf-600"
               hint={confirmedInvs.length ? `${inr(spend - stdOfConfirmed)} over standard · ${inr(maxOfConfirmed - spend)} under max` : `Max exposure ${inr(maxBudget)}`}
             />
           </div>
 
-          <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-4">
-            <div className="flex items-center justify-between text-xs text-gray-600 mb-2">
+          <div className="bg-white/90 rounded-2xl border border-gray-200/80 shadow-[0_1px_2px_rgba(16,24,20,0.04)] p-4">
+            <div className="flex flex-wrap gap-2 items-center justify-between text-xs text-gray-600 mb-2">
               <span>Every invitation, accounted for</span>
               <span className="flex flex-wrap gap-3">
                 {segments.map(([s, col]) => (
@@ -214,6 +216,36 @@ export default function CampaignPage() {
             </div>
           </div>
         </>
+      )}
+
+      {invs.some((i) => i.state === "escalated") && (
+        <section className="rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50 to-orange-50/40 p-4 fade-up">
+          <div className="flex items-center gap-2 text-sm font-semibold text-amber-900">
+            <Flag size={16} /> Needs the manager&apos;s decision
+          </div>
+          <p className="text-xs text-amber-800/80 mt-0.5">
+            These creators asked for something the brief doesn&apos;t cover. The assistant neither agreed nor refused, told them the manager will get back to them, and sent an ESCALATION email.
+          </p>
+          <ul className="mt-3 grid md:grid-cols-2 gap-2">
+            {invs
+              .filter((i) => i.state === "escalated")
+              .map((i) => (
+                <li key={i.id}>
+                  <button
+                    onClick={() => {
+                      setSel(i.id);
+                      setLastReply(null);
+                    }}
+                    className="w-full text-left rounded-xl bg-white/80 border border-amber-100 hover:border-amber-300 px-3 py-2 text-sm"
+                  >
+                    <span className="font-mono text-xs text-gray-500 mr-2">{i.invite_id}</span>
+                    <span className="font-medium text-gray-900">{i.creator_name}</span>
+                    <span className="block text-xs text-amber-900 mt-0.5">{i.escalation_reason || i.outcome_reason}</span>
+                  </button>
+                </li>
+              ))}
+          </ul>
+        </section>
       )}
 
       {!!c.warnings?.length && (
@@ -319,7 +351,7 @@ export default function CampaignPage() {
                 </dl>
                 <div className="space-y-2 max-h-[460px] overflow-y-auto pr-1">
                   {thread.map((e: Any) => (
-                    <div key={e.id} className={`rounded-lg border p-3 text-xs ${e.direction === "inbound" ? "bg-sky-50/60 border-sky-100 ml-6" : e.to_address === selected.manager_email ? "bg-amber-50/60 border-amber-100" : "bg-white border-gray-200 mr-6"}`}>
+                    <div key={e.id} className={`rounded-xl border p-3 text-xs fade-up ${e.direction === "inbound" ? "bg-sky-50/70 border-sky-100 ml-8 rounded-tr-sm" : e.to_address === selected.manager_email ? "bg-amber-50/70 border-amber-100" : "bg-white border-gray-200 mr-8 rounded-tl-sm"}`}>
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-medium text-gray-800 flex items-center gap-1">
                           {e.direction === "inbound" ? <MailOpen size={12} /> : <Mail size={12} />}
@@ -333,27 +365,24 @@ export default function CampaignPage() {
                         <DeliveryTag d={e.delivery} error={e.error} />
                       </div>
                       {e.ai && (
-                        <div className="mt-2 rounded-md bg-white border border-violet-100 p-2 text-[11px]">
-                          <div className="flex items-center gap-1 font-medium text-violet-800">
-                            <Bot size={12} /> AI reading ({e.ai.source})
+                        <div className="mt-2 rounded-lg bg-white border border-violet-100 p-2 text-[11px]">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="inline-flex items-center gap-1 font-medium text-violet-800">
+                              <Bot size={12} /> {e.ai.source === "rules" ? "Rule-based reading" : "AI reading"}
+                            </span>
+                            <IntentPill intent={e.ai.intent} />
+                            {e.ai.fee ? <span className="rounded-md bg-gray-100 px-1.5 py-0.5 font-semibold text-gray-800">{inr(e.ai.fee)}</span> : null}
+                            {(e.ai.special_requests || []).map((r: string) => (
+                              <span key={r} className="rounded-md bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200 px-1.5 py-0.5 font-semibold">
+                                {r.replace("_", " ")}
+                              </span>
+                            ))}
+                            <span className="ml-auto text-gray-400 tabular-nums">{Math.round((e.ai.confidence || 0) * 100)}% sure</span>
                           </div>
-                          <div className="text-gray-700 mt-0.5">
-                            intent <b>{e.ai.intent}</b>
-                            {e.ai.fee ? (
-                              <>
-                                {" "}
-                                · fee <b>{inr(e.ai.fee)}</b>
-                              </>
-                            ) : null}
-                            {e.ai.special_requests?.length ? (
-                              <>
-                                {" "}
-                                · asks for <b>{e.ai.special_requests.join(", ")}</b>
-                              </>
-                            ) : null}{" "}
-                            · confidence {Math.round((e.ai.confidence || 0) * 100)}%
+                          <div className="mt-1 h-1 rounded-full bg-gray-100 overflow-hidden">
+                            <div className="h-full bg-violet-400" style={{ width: `${Math.round((e.ai.confidence || 0) * 100)}%` }} />
                           </div>
-                          <div className="text-gray-500 italic">{e.ai.reasoning}</div>
+                          {e.ai.reasoning && <div className="text-gray-500 italic mt-1">{e.ai.reasoning}</div>}
                         </div>
                       )}
                     </div>
@@ -462,7 +491,7 @@ export default function CampaignPage() {
       </div>
 
       <Card title="Activity log">
-        <ol className="relative border-l border-gray-200 ml-2 space-y-2.5">
+        <ol className="relative border-l border-leaf-100 ml-2 space-y-2.5">
           {[...(d.events || [])].reverse().map((ev: Any) => (
             <li key={ev.id} className="ml-4 text-sm">
               <span className="absolute -left-1.5 mt-1.5 w-3 h-3 rounded-full bg-white border-2 border-leaf-500" />

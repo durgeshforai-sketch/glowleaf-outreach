@@ -6,13 +6,32 @@
   --color-leaf-50: #f1f8f3;
   --color-leaf-100: #dcefe1;
   --color-leaf-200: #b9dfc4;
+  --color-leaf-300: #8ccaa0;
+  --color-leaf-400: #5fb27a;
   --color-leaf-500: #3f9a5c;
   --color-leaf-600: #2f7d48;
   --color-leaf-700: #25643a;
+  --color-leaf-800: #1f5030;
   --color-leaf-900: #143421;
 }
 
 body {
-  background: #f7f8f6;
+  background:
+    radial-gradient(1200px 400px at 10% -10%, #e6f3ea 0%, transparent 60%),
+    radial-gradient(900px 360px at 100% 0%, #f6efe2 0%, transparent 55%),
+    #f7f8f6;
+  background-attachment: fixed;
   color: #18211b;
+}
+
+::selection {
+  background: #b9dfc4;
+}
+
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+.fade-up {
+  animation: fade-up 0.35s ease-out both;
 }
