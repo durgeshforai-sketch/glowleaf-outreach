@@ -251,6 +251,16 @@ export default function InboxPage() {
                       Open campaign <ArrowUpRight size={13} />
                     </Link>
                   )}
+                  {current.direction === "outbound" && (
+                    <a
+                      href={`/api/emails/${current.id}/html`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-full bg-brand-500 hover:bg-brand-600 text-white text-xs font-semibold px-4 py-2 shadow-md shadow-brand-500/30 transition-colors"
+                    >
+                      View designed email <ArrowUpRight size={13} />
+                    </a>
+                  )}
                   {current.invite_id && <span className="font-mono text-xs text-brand-600 bg-brand-50 rounded-full px-2.5 py-1">{current.invite_id}</span>}
                   {current.kind === "summary" && (
                     <span className="inline-flex items-center gap-1 text-xs text-muted">

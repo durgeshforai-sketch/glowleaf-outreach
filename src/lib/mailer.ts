@@ -2,6 +2,7 @@ import nodemailer, { type Transporter } from "nodemailer";
 import { Resend } from "resend";
 import { config } from "./config";
 import { db, must } from "./db";
+import { renderEmailHtml } from "./emailHtml";
 import type { Classification, EmailRecord } from "./types";
 
 /**
@@ -26,9 +27,10 @@ export function fromAddress() {
   return (m ? m[1] : config.emailFrom).toLowerCase();
 }
 
-async function deliver(to: string, subject: string, body: string, headers: { inReplyTo?: string | null }): Promise<{ id?: string; error?: string }> {
+async function deliver(to: string, subject: string, body: string, kind: string, headers: { inReplyTo?: string | null }): Promise<{ id?: string; error?: string }> {
   const target = to;
   const text = body;
+  const html = renderEmailHtml(kind, subject, body);
   // Keep a gentle pace so providers don't throttle us.
   const wait = lastSend + 600 - Date.now();
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
@@ -47,6 +49,7 @@ async function deliver(to: string, subject: string, body: string, headers: { inR
         to: target,
         subject,
         text,
+        html,
         ...(headers.inReplyTo ? { inReplyTo: headers.inReplyTo, references: headers.inReplyTo } : {}),
       });
       if (info.rejected?.length) return { error: `Rejected by the mail server: ${info.rejected.join(", ")}` };
@@ -59,7 +62,7 @@ async function deliver(to: string, subject: string, body: string, headers: { inR
   if (!config.resendKey) return { error: "No email provider configured (set GMAIL_USER + GMAIL_APP_PASSWORD, or RESEND_API_KEY)" };
   resend ??= new Resend(config.resendKey);
   try {
-    const { data, error } = await resend.emails.send({ from: config.emailFrom, to: [target], subject, text });
+    const { data, error } = await resend.emails.send({ from: config.emailFrom, to: [target], subject, text, html });
     if (error) return { error: error.message };
     return { id: data?.id };
   } catch (e) {
@@ -100,7 +103,7 @@ export async function sendEmail(a: SendArgs): Promise<EmailRecord> {
   if (allowed && RESERVED.test(a.to.trim())) {
     error = "Reserved test domain (e.g. example.com) can't receive mail, so this one was logged only.";
   } else if (allowed) {
-    const r = await deliver(a.to, a.subject, a.body, { inReplyTo: MANAGER_KINDS.has(a.kind) ? null : await threadParent(a.invitationId) });
+    const r = await deliver(a.to, a.subject, a.body, a.kind, { inReplyTo: MANAGER_KINDS.has(a.kind) ? null : await threadParent(a.invitationId) });
     if (r.id) {
       delivery = "sent";
       providerId = r.id;
