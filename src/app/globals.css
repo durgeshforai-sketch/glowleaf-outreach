@@ -1,37 +1,184 @@
 @import "tailwindcss";
 
+/*
+ * Glowleaf design tokens
+ * - brand (orchid magenta): primary actions, positive outcomes, focus
+ * - navy: headings, secondary data series, "in progress"
+ * - lav (lavender): surfaces, sidebar, soft fills
+ * `leaf-*` is kept as an alias of brand so older class names stay on-palette.
+ */
 @theme inline {
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-  --color-leaf-50: #f1f8f3;
-  --color-leaf-100: #dcefe1;
-  --color-leaf-200: #b9dfc4;
-  --color-leaf-300: #8ccaa0;
-  --color-leaf-400: #5fb27a;
-  --color-leaf-500: #3f9a5c;
-  --color-leaf-600: #2f7d48;
-  --color-leaf-700: #25643a;
-  --color-leaf-800: #1f5030;
-  --color-leaf-900: #143421;
+
+  --color-brand-50: #fdf1fe;
+  --color-brand-100: #fbe1fd;
+  --color-brand-200: #f6c4fa;
+  --color-brand-300: #f29ff7;
+  --color-brand-400: #ef7ff5;
+  --color-brand-500: #ea5cf1;
+  --color-brand-600: #cf3ed7;
+  --color-brand-700: #a82db0;
+  --color-brand-800: #7d2384;
+  --color-brand-900: #521858;
+
+  --color-navy-50: #eef0f8;
+  --color-navy-100: #dcdff0;
+  --color-navy-200: #b8bde0;
+  --color-navy-300: #9097c8;
+  --color-navy-400: #6a73ad;
+  --color-navy-500: #4c5694;
+  --color-navy-600: #37437d;
+  --color-navy-700: #2d3768;
+  --color-navy-800: #222a50;
+  --color-navy-900: #171d39;
+
+  --color-lav-50: #f8f7fe;
+  --color-lav-100: #efeefc;
+  --color-lav-200: #e3e1f8;
+  --color-lav-300: #cdc9ef;
+
+  --color-ink: #1d2245;
+  --color-muted: #7b809e;
+  --color-canvas: #f3f3f8;
+
+  --color-leaf-50: #fdf1fe;
+  --color-leaf-100: #fbe1fd;
+  --color-leaf-200: #f6c4fa;
+  --color-leaf-300: #f29ff7;
+  --color-leaf-400: #ef7ff5;
+  --color-leaf-500: #ea5cf1;
+  --color-leaf-600: #cf3ed7;
+  --color-leaf-700: #a82db0;
+  --color-leaf-800: #7d2384;
+  --color-leaf-900: #521858;
+
+  --animate-fade-up: fade-up 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-scale-in: scale-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-grow-x: grow-x 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-grow-y: grow-y 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-float: float 6s ease-in-out infinite;
+  --animate-pulse-ring: pulse-ring 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  --animate-shimmer: shimmer 1.6s linear infinite;
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 body {
-  background:
-    radial-gradient(1200px 400px at 10% -10%, #e6f3ea 0%, transparent 60%),
-    radial-gradient(900px 360px at 100% 0%, #f6efe2 0%, transparent 55%),
-    #f7f8f6;
-  background-attachment: fixed;
-  color: #18211b;
+  background: var(--color-canvas);
+  color: var(--color-ink);
 }
 
 ::selection {
-  background: #b9dfc4;
+  background: #f6c4fa;
+  color: #171d39;
+}
+
+/* Thin, quiet scrollbars inside panels */
+.scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: #cdc9ef transparent;
+}
+.scroll-thin::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.scroll-thin::-webkit-scrollbar-thumb {
+  background: #cdc9ef;
+  border-radius: 9999px;
 }
 
 @keyframes fade-up {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: none; }
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
+@keyframes scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes grow-x {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+@keyframes grow-y {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+@keyframes pulse-ring {
+  0% {
+    box-shadow: 0 0 0 0 rgba(234, 92, 241, 0.45);
+  }
+  70% {
+    box-shadow: 0 0 0 10px rgba(234, 92, 241, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(234, 92, 241, 0);
+  }
+}
+@keyframes shimmer {
+  from {
+    background-position: -200% 0;
+  }
+  to {
+    background-position: 200% 0;
+  }
+}
+@keyframes donut {
+  from {
+    stroke-dashoffset: var(--len);
+  }
+}
+
+/* Backwards-compatible helper used across pages */
 .fade-up {
-  animation: fade-up 0.35s ease-out both;
+  animation: var(--animate-fade-up);
+}
+
+.skeleton {
+  background: linear-gradient(90deg, #efeefc 25%, #f8f7fe 50%, #efeefc 75%);
+  background-size: 200% 100%;
+  animation: var(--animate-shimmer);
+  border-radius: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
 }

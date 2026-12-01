@@ -1,4 +1,5 @@
-import { Card } from "@/components/ui";
+import { Bot, CheckCircle2, Cog, Database, FileInput, MailCheck, UploadCloud } from "lucide-react";
+import { Card, PageHeader } from "@/components/ui";
 
 const STAGES = [
   ["Trigger", "Manager uploads the roster (.xlsx) on the dashboard or via POST /api/upload."],
@@ -36,61 +37,80 @@ const API = [
   ["GET", "/api/health", "Service check."],
 ];
 
+const STAGE_ICONS = [UploadCloud, FileInput, Database, Cog, Bot, MailCheck];
+
 export default function HowItWorks() {
   return (
-    <div className="space-y-5 max-w-5xl">
-      <div>
-        <h1 className="text-2xl font-semibold text-gray-900">How it works</h1>
-        <p className="text-sm text-gray-600 mt-1">
-          The AI reads, the rules decide, the manager decides the exceptions. The approved maximum can never be exceeded, because no fee decision is made by the model.
-        </p>
-      </div>
+    <div className="space-y-5">
+      <PageHeader
+        crumbs={[{ label: "Dashboard", href: "/" }, { label: "How it works & API" }]}
+        title="How it works"
+        subtitle="The AI reads, the rules decide, the manager decides the exceptions. No fee decision is made by the model, so the approved max can never be exceeded."
+      />
 
-      <Card title="Flow: trigger to output">
-        <ol className="grid md:grid-cols-3 lg:grid-cols-6 gap-3">
-          {STAGES.map(([s, d], i) => (
-            <li key={s} className={`rounded-lg border p-3 ${s === "AI" ? "border-violet-200 bg-violet-50/50" : s === "Processing" ? "border-leaf-200 bg-leaf-50/60" : "border-gray-200"}`}>
-              <div className="text-[11px] text-gray-400">Stage {i + 1}</div>
-              <div className="font-semibold text-sm text-gray-900">{s}</div>
-              <p className="text-xs text-gray-600 mt-1">{d}</p>
-            </li>
-          ))}
+      <Card title="Flow: trigger to output" delay={60}>
+        <ol className="relative grid md:grid-cols-3 xl:grid-cols-6 gap-4 mt-3">
+          <span className="hidden xl:block absolute left-8 right-8 top-7 h-0.5 bg-gradient-to-r from-brand-200 via-navy-200 to-brand-200" />
+          {STAGES.map(([s, d], i) => {
+            const Icon = STAGE_ICONS[i];
+            const ai = s === "AI";
+            const proc = s === "Processing";
+            return (
+              <li
+                key={s}
+                style={{ animationDelay: `${120 + i * 80}ms` }}
+                className={`relative rounded-3xl p-4 pt-3 animate-fade-up transition-all hover:-translate-y-1 hover:shadow-lg ${ai ? "bg-gradient-to-br from-brand-50 to-white ring-1 ring-brand-200" : proc ? "bg-gradient-to-br from-navy-50 to-white ring-1 ring-navy-100" : "bg-lav-50"}`}
+              >
+                <span className={`relative z-10 w-12 h-12 rounded-full grid place-items-center shadow-lg ${ai ? "bg-brand-500 text-white shadow-brand-500/30" : proc ? "bg-navy-600 text-white shadow-navy-600/30" : "bg-white text-navy-600"}`}>
+                  <Icon size={20} />
+                </span>
+                <div className="text-[11px] text-muted mt-3">Stage {i + 1}</div>
+                <div className="font-semibold text-ink">{s}</div>
+                <p className="text-xs text-navy-600 mt-1 leading-relaxed">{d}</p>
+              </li>
+            );
+          })}
         </ol>
-        <p className="text-xs text-gray-500 mt-3">
-          Human review gate: anything outside the brief (exclusivity, ad usage rights) stops at the manager via an ESCALATION email, and she receives the final summary before acting on it.
+        <p className="text-xs text-muted mt-4 rounded-2xl bg-amber-50 px-4 py-3">
+          <b className="text-amber-800">Human review gate:</b> anything outside the brief (exclusivity, ad usage rights) stops at the manager through an ESCALATION email. The manager decides on the dashboard or by replying, and receives the final summary.
         </p>
       </Card>
 
-      <Card title="Negotiation rules">
-        <ul className="list-disc list-inside space-y-1.5 text-sm text-gray-800">
-          {RULES.map((r) => (
-            <li key={r}>{r}</li>
+      <Card title="Negotiation rules" delay={120}>
+        <ul className="grid md:grid-cols-2 gap-3 mt-3">
+          {RULES.map((r, i) => (
+            <li key={r} className="flex gap-3 rounded-2xl bg-lav-50 p-4 text-sm text-navy-700 animate-fade-up" style={{ animationDelay: `${160 + i * 50}ms` }}>
+              <CheckCircle2 size={18} className="shrink-0 text-brand-500 mt-0.5" />
+              <span>{r}</span>
+            </li>
           ))}
         </ul>
       </Card>
 
-      <Card title="API (for automated testing)">
-        <div className="overflow-x-auto -mx-4">
+      <Card title="API (for automated testing)" delay={180}>
+        <div className="overflow-x-auto -mx-5 mt-2 scroll-thin">
           <table className="w-full text-sm">
             <tbody>
               {API.map(([m, p, d]) => (
-                <tr key={p + m} className="border-b border-gray-50 align-top">
-                  <td className="px-4 py-2 font-mono text-xs font-semibold text-leaf-700">{m}</td>
-                  <td className="px-4 py-2 font-mono text-xs whitespace-nowrap">{p}</td>
-                  <td className="px-4 py-2 text-gray-700">{d}</td>
+                <tr key={p + m} className="border-b border-lav-100 align-top hover:bg-lav-50 transition-colors">
+                  <td className="pl-5 pr-2 py-3">
+                    <span className={`inline-block w-14 text-center rounded-full text-[11px] font-bold py-1 ${m === "GET" ? "bg-navy-100 text-navy-700" : "bg-brand-100 text-brand-700"}`}>{m}</span>
+                  </td>
+                  <td className="px-3 py-3 font-mono text-xs whitespace-nowrap text-ink">{p}</td>
+                  <td className="px-5 py-3 text-navy-600">{d}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-        <pre className="mt-4 text-xs bg-gray-900 text-gray-100 rounded-lg p-3 overflow-x-auto">{`curl -F "file=@Glowleaf_Input_Template.xlsx" https://<app>/api/upload
+        <pre className="mt-5 text-xs bg-navy-800 text-navy-50 rounded-2xl p-4 overflow-x-auto leading-6">{`curl -F "file=@Glowleaf_Input_Template.xlsx" https://<app>/api/upload
 curl -X POST https://<app>/api/campaigns/<id>/replies \\
      -H "Content-Type: application/json" \\
      -d '{"invite_id":"INV-001","message":"I can do it for 12000"}'
 curl "https://<app>/api/campaigns/<id>/summary?format=text"
 # INV-001 | CONFIRMED | 12000`}</pre>
-        <p className="text-xs text-gray-500 mt-2">
-          Optional for testing: add a third sheet named <b>Replies</b> (invite_id, message) to the roster. The replies are played in order and the run finishes immediately, including reminders and no-response.
+        <p className="text-xs text-muted mt-3">
+          Optional for testing: add a third sheet named <b className="text-navy-700">Replies</b> (invite_id, message) to the roster. The replies are played in order and the run finishes immediately, including reminders and no-response.
         </p>
       </Card>
     </div>
