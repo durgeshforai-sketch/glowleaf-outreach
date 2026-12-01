@@ -2,7 +2,7 @@ import { processDue } from "@/lib/engine";
 import { json, safe } from "@/lib/http";
 import { pollInbox } from "@/lib/inbound";
 
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 /**
  * Called every minute by the scheduler (and by open dashboards). Safe to call any time.

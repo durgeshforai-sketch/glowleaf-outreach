@@ -52,9 +52,21 @@ function decodeEntities(t: string) {
     .replace(/&amp;/g, "&");
 }
 
+const STALE_CLAIM_MS = 5 * 60_000; // a claim older than this was cut off mid-way (e.g. a timeout) and is retried
+const TIME_BUDGET_MS = 230_000; // stop starting new messages in time to finish inside the function limit
+
 async function claim(messageId: string, from: string, subject: string, inviteId: string | null) {
   const r = await db().from("inbound_messages").insert({ message_id: messageId, from_address: from, subject, invite_id: inviteId });
-  return !r.error; // duplicate key => someone else already has it
+  if (!r.error) return true;
+  // Already there: take it over only if an earlier run claimed it and never finished.
+  const retake = await db()
+    .from("inbound_messages")
+    .update({ created_at: new Date().toISOString(), note: "retrying an unfinished claim" })
+    .eq("message_id", messageId)
+    .eq("status", "claimed")
+    .lt("created_at", new Date(Date.now() - STALE_CLAIM_MS).toISOString())
+    .select("message_id");
+  return !!retake.data?.length;
 }
 
 async function mark(messageId: string, status: string, note: string) {
@@ -144,14 +156,19 @@ async function doPoll(): Promise<PollResult> {
       const seen = new Set<string>();
       for (let i = 0; i < ids.length; i += 100) {
         const chunk = ids.slice(i, i + 100);
-        const r = await db().from("inbound_messages").select("message_id").in("message_id", chunk);
-        (r.data || []).forEach((x: { message_id: string }) => seen.add(x.message_id));
+        const r = await db().from("inbound_messages").select("message_id, status, created_at").in("message_id", chunk);
+        (r.data || []).forEach((x: { message_id: string; status: string; created_at: string }) => {
+          const stale = x.status === "claimed" && Date.now() - new Date(x.created_at).getTime() > STALE_CLAIM_MS;
+          if (!stale) seen.add(x.message_id);
+        });
         const o = await db().from("emails").select("provider_id").eq("direction", "outbound").in("provider_id", chunk);
         (o.data || []).forEach((x: { provider_id: string }) => seen.add(x.provider_id));
       }
 
       // Oldest first, so a creator's messages are handled in the order they were sent.
+      const started = Date.now();
       for (const f of found.filter((x) => !seen.has(x.messageId)).sort((a, b) => a.date.getTime() - b.date.getTime())) {
+        if (Date.now() - started > TIME_BUDGET_MS) break; // the rest are picked up by the next minute's run
         const inviteId = subjectInvite(f.subject);
         if (!(await claim(f.messageId, f.from, f.subject, inviteId))) continue;
         try {
