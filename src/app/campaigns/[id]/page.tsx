@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, ArrowLeft, Bot, Check, CheckCircle2, Clock, Copy, FastForward, Flag, Hourglass, Inbox, IndianRupee, Loader2, Mail, MailOpen, RefreshCw, Send, ShieldCheck, SkipForward, UserX, XCircle } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Bot, Check, CheckCircle2, Clock, Copy, FastForward, Flag, Hourglass, Inbox, IndianRupee, Loader2, Mail, MailOpen, RefreshCw, RotateCcw, Send, ShieldCheck, SkipForward, UserX, XCircle } from "lucide-react";
 import { Badge, Card, DeliveryTag, IntentPill, KIND_LABEL, Kpi, STATE_TO_STATUS, ago, inr, time } from "@/components/ui";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -37,6 +37,9 @@ export default function CampaignPage() {
   const [reply, setReply] = useState("");
   const [lastReply, setLastReply] = useState<Any>(null);
   const [copied, setCopied] = useState(false);
+  const [mFee, setMFee] = useState("");
+  const [mNote, setMNote] = useState("");
+  const [mResult, setMResult] = useState<Any>(null);
 
   const load = useCallback(async () => {
     try {
@@ -53,9 +56,14 @@ export default function CampaignPage() {
   useEffect(() => {
     const first = setTimeout(load, 0);
     const t = setInterval(load, 8000);
+    // Check the mailbox for real replies while the page is open (the scheduler also does this every minute).
+    const inbox = setInterval(() => {
+      fetch("/api/tick").then(load).catch(() => {});
+    }, 20000);
     return () => {
       clearTimeout(first);
       clearInterval(t);
+      clearInterval(inbox);
     };
   }, [load]);
 
@@ -91,6 +99,38 @@ export default function CampaignPage() {
     } finally {
       setBusy(null);
     }
+  }
+
+  async function decide(decision: "approve" | "refuse_request" | "decline") {
+    if (!selected) return;
+    setBusy(decision);
+    setMResult(null);
+    try {
+      const r = await fetch(`/api/campaigns/${id}/escalations`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ invite_id: selected.invite_id, decision, fee: decision === "approve" ? mFee || null : null, note: mNote }),
+      });
+      const j = await r.json().catch(() => ({ ok: false, error: `Server returned ${r.status}` }));
+      setMResult(j);
+      if (j.ok) {
+        setMNote("");
+        setMFee("");
+      }
+      await load();
+    } catch (e) {
+      setMResult({ ok: false, error: (e as Error).message });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  function pick(invId: string) {
+    setSel(invId);
+    setLastReply(null);
+    setMResult(null);
+    setMFee("");
+    setMNote("");
   }
 
   if (err && !d)
@@ -224,7 +264,7 @@ export default function CampaignPage() {
             <Flag size={16} /> Needs the manager&apos;s decision
           </div>
           <p className="text-xs text-amber-800/80 mt-0.5">
-            These creators asked for something the brief doesn&apos;t cover. The assistant neither agreed nor refused, told them the manager will get back to them, and sent an ESCALATION email.
+            These creators asked for something the brief doesn&apos;t cover. The assistant neither agreed nor refused, told them the manager will get back to them, and sent an ESCALATION email. Open one to approve, refuse the request, or decline.
           </p>
           <ul className="mt-3 grid md:grid-cols-2 gap-2">
             {invs
@@ -232,10 +272,7 @@ export default function CampaignPage() {
               .map((i) => (
                 <li key={i.id}>
                   <button
-                    onClick={() => {
-                      setSel(i.id);
-                      setLastReply(null);
-                    }}
+                    onClick={() => pick(i.id)}
                     className="w-full text-left rounded-xl bg-white/80 border border-amber-100 hover:border-amber-300 px-3 py-2 text-sm"
                   >
                     <span className="font-mono text-xs text-gray-500 mr-2">{i.invite_id}</span>
@@ -279,10 +316,7 @@ export default function CampaignPage() {
                   {invs.map((i) => (
                     <tr
                       key={i.id}
-                      onClick={() => {
-                        setSel(i.id);
-                        setLastReply(null);
-                      }}
+                      onClick={() => pick(i.id)}
                       className={`border-b border-gray-50 cursor-pointer ${sel === i.id ? "bg-leaf-50" : "hover:bg-gray-50"}`}
                     >
                       <td className="px-3 py-2 font-mono text-xs whitespace-nowrap">{i.invite_id}</td>
@@ -349,6 +383,74 @@ export default function CampaignPage() {
                     </>
                   )}
                 </dl>
+                {selected.state === "escalated" && (
+                  <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50/70 p-3">
+                    <div className="text-xs font-semibold text-amber-900 flex items-center gap-1.5">
+                      <Flag size={13} /> Manager decision: {selected.escalation_reason}
+                    </div>
+                    <p className="text-[11px] text-amber-800/80 mt-0.5">
+                      The creator is waiting. Whatever you choose, they get a polite email and the decision is logged. The fee can never go above the approved max of {inr(selected.max_fee)}.
+                    </p>
+                    <div className="grid sm:grid-cols-2 gap-2 mt-2">
+                      <label className="text-[11px] text-gray-600">
+                        Fee if approved
+                        <input
+                          value={mFee}
+                          onChange={(e) => setMFee(e.target.value)}
+                          inputMode="numeric"
+                          placeholder={String(selected.offered_fee ?? selected.standard_fee)}
+                          className="mt-0.5 w-full rounded-md border border-gray-300 bg-white px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-amber-200"
+                        />
+                      </label>
+                      <label className="text-[11px] text-gray-600">
+                        Note to the creator (optional)
+                        <input
+                          value={mNote}
+                          onChange={(e) => setMNote(e.target.value)}
+                          placeholder="e.g. Exclusivity is limited to skincare"
+                          className="mt-0.5 w-full rounded-md border border-gray-300 bg-white px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-amber-200"
+                        />
+                      </label>
+                    </div>
+                    <div className="flex flex-wrap gap-2 mt-2">
+                      <button
+                        onClick={() => decide("approve")}
+                        disabled={!!busy}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium px-3 py-1.5 disabled:opacity-50"
+                      >
+                        {busy === "approve" ? <Loader2 size={13} className="animate-spin" /> : <CheckCircle2 size={13} />} Approve and confirm at{" "}
+                        {inr(Number(String(mFee).replace(/[^0-9.]/g, "")) || selected.offered_fee || selected.standard_fee)}
+                      </button>
+                      <button
+                        onClick={() => decide("refuse_request")}
+                        disabled={!!busy}
+                        title="Say no to the extra request, but keep the fee offer open"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white hover:bg-gray-50 text-xs font-medium px-3 py-1.5 disabled:opacity-50"
+                      >
+                        {busy === "refuse_request" ? <Loader2 size={13} className="animate-spin" /> : <RotateCcw size={13} />} Refuse request, keep offer
+                      </button>
+                      <button
+                        onClick={() => decide("decline")}
+                        disabled={!!busy}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 text-rose-700 text-xs font-medium px-3 py-1.5 disabled:opacity-50"
+                      >
+                        {busy === "decline" ? <Loader2 size={13} className="animate-spin" /> : <XCircle size={13} />} Decline creator
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {mResult && (
+                  <div className={`mb-3 rounded-md p-2 text-xs ${mResult.ok ? "bg-leaf-50 text-leaf-900" : "bg-rose-50 text-rose-800"}`}>
+                    {mResult.ok ? (
+                      <>
+                        <b>{mResult.status}</b> · {mResult.note}
+                        {mResult.summary_sent ? " Summary emailed to the manager." : ""}
+                      </>
+                    ) : (
+                      mResult.error
+                    )}
+                  </div>
+                )}
                 <div className="space-y-2 max-h-[460px] overflow-y-auto pr-1">
                   {thread.map((e: Any) => (
                     <div key={e.id} className={`rounded-xl border p-3 text-xs fade-up ${e.direction === "inbound" ? "bg-sky-50/70 border-sky-100 ml-8 rounded-tr-sm" : e.to_address === selected.manager_email ? "bg-amber-50/70 border-amber-100" : "bg-white border-gray-200 mr-8 rounded-tl-sm"}`}>
@@ -442,7 +544,7 @@ export default function CampaignPage() {
             action={
               <button
                 onClick={() => {
-                  navigator.clipboard?.writeText(c.summary_text || d.summary_lines.join("\n"));
+                  navigator.clipboard?.writeText(d.summary_lines.join("\n"));
                   setCopied(true);
                   setTimeout(() => setCopied(false), 1500);
                 }}
@@ -452,9 +554,9 @@ export default function CampaignPage() {
               </button>
             }
           >
-            <pre className="font-mono text-sm bg-gray-50 rounded-lg p-3 overflow-x-auto">{c.summary_text || d.summary_lines.join("\n")}</pre>
+            <pre className="font-mono text-sm bg-gray-50 rounded-lg p-3 overflow-x-auto">{d.summary_lines.join("\n")}</pre>
             <p className="text-xs text-gray-500 mt-2 flex items-center gap-1">
-              {c.summary_sent_at ? (
+              {c.summary_sent_at && c.status === "complete" ? (
                 <>
                   <ShieldCheck size={12} className="text-emerald-600" /> Emailed to the manager {time(c.summary_sent_at)}
                 </>

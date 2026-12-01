@@ -7,7 +7,7 @@ export const GET = safe(async (req: Request, ctx: { params: Promise<{ id: string
   if (!/^[0-9a-f-]{36}$/i.test(id)) return json({ ok: false, error: "Campaign not found." }, 404);
   await processDue(id);
   const d = await getCampaignDetail(id);
-  const text = d.campaign.summary_text ?? d.summary_lines.join("\n");
+  const text = d.summary_lines.join("\n");
   if (new URL(req.url).searchParams.get("format") === "text") {
     return new Response(text, { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
   }

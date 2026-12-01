@@ -1,3 +1,4 @@
+import type { Stage } from "./types";
 import { config } from "./config";
 import { extractFees } from "./money";
 import type { Classification, Intent, SpecialRequest } from "./types";
@@ -13,7 +14,7 @@ export interface ReplyContext {
   campaign: string;
   deliverables: string;
   offeredFee: number;
-  stage: "invite" | "counter" | "clarification";
+  stage: Stage;
   lastMessageFromBrand: string;
 }
 
@@ -93,7 +94,7 @@ Context
 - Campaign: ${ctx.campaign}
 - Deliverables: ${ctx.deliverables}
 - Fee currently offered by the brand: ${ctx.offeredFee} INR
-- Conversation stage: ${ctx.stage} (invite = first offer, counter = brand made its final best offer, clarification = brand asked the creator to clarify)
+- Conversation stage: ${ctx.stage} (invite = first offer, counter = brand made its final best offer, clarification = brand asked the creator to clarify, manager_terms = the brand manager turned down an extra request and re-offered the original fee)
 - Brand's last message: """${ctx.lastMessageFromBrand.slice(0, 1200)}"""
 
 Creator's reply:

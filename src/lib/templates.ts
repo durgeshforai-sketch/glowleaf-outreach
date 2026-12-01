@@ -100,11 +100,49 @@ export const tpl = {
         (ai.fee ? `Fee mentioned by creator: ${inr(ai.fee)}\n` : "") +
         `\nWhy escalated: the creator asked for ${items}, which the brief does not cover. ` +
         `We have not agreed to it or turned it down; the creator was told you will get back to them.\n\n` +
-        `Creator's reply:\n"""\n${reply.trim()}\n"""\n\n— Glowleaf outreach assistant`,
+        `Creator's reply:\n"""\n${reply.trim()}\n"""\n\n` +
+        `To decide, reply to this email with one of:\n` +
+        `  APPROVE ${inv.offered_fee ?? inv.standard_fee}   (agree to the request and confirm at that fee, up to ${inr(inv.max_fee)})\n` +
+        `  REFUSE   (say no to the request, keep the original offer open)\n` +
+        `  DECLINE  (politely end the conversation)\n` +
+        `or use the buttons on the dashboard.\n\n— Glowleaf outreach assistant`,
     };
   },
-  summary(lines: string[]): T {
-    return { subject: "Creator outreach summary", body: lines.join("\n") };
+  summary(lines: string[], updated = false): T {
+    return { subject: updated ? "Creator outreach summary (updated)" : "Creator outreach summary", body: lines.join("\n") };
+  },
+  managerApproved(inv: Invitation, fee: number, items: string, note: string): T {
+    return {
+      subject: `${tag(inv)} Confirmed: ${inv.campaign_name} at ${inr(fee)}`,
+      body:
+        `Hi ${first(inv)},\n\nGood news: our brand manager has approved your request for ${items}. You're confirmed! Here's what we agreed:\n\n` +
+        `${terms(inv)}\nIncludes: ${items}\nAgreed fee: ${inr(fee)}\n` +
+        managerNote(note) +
+        `\nOur brand manager will follow up with the product and posting details.` +
+        sign,
+    };
+  },
+  managerRefusedRequest(inv: Invitation, items: string, note: string): T {
+    return {
+      subject: `${tag(inv)} Update on your request: ${inv.campaign_name}`,
+      body:
+        `Hi ${first(inv)},\n\nThanks for your patience. Our brand manager has looked at your request, and we aren't able to include ${items} in this campaign. ` +
+        `We'd still love to work with you on the original terms:\n\n${terms(inv)}\nFee: ${inr(inv.offered_fee)}\n` +
+        managerNote(note) +
+        `\nJust reply "Yes" to confirm at ${inr(inv.offered_fee)}, or let us know if you'd rather pass.` +
+        sign,
+    };
+  },
+  managerDeclined(inv: Invitation, items: string, note: string): T {
+    return {
+      subject: `${tag(inv)} ${inv.campaign_name}: update from our team`,
+      body:
+        `Hi ${first(inv)},\n\nThanks for your patience. Our brand manager has reviewed your request for ${items}, and unfortunately we can't make it work for this campaign, ` +
+        `so we'll pass this time.\n` +
+        managerNote(note) +
+        `\nWe'd love to stay in touch for future collaborations.` +
+        sign,
+    };
   },
   uploadRejected(fileName: string, errors: ValidationIssue[]): T {
     return {
@@ -117,6 +155,11 @@ export const tpl = {
     };
   },
 };
+
+function managerNote(note: string) {
+  const n = (note || "").trim();
+  return n ? `\nA note from our brand manager: ${n}\n` : "";
+}
 
 export function describeSpecial(s: string[]): string {
   const map: Record<string, string> = { exclusivity: "exclusivity", usage_rights: "rights to reuse their content in ads" };

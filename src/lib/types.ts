@@ -1,6 +1,6 @@
 export type FinalStatus = "CONFIRMED" | "DECLINED" | "NO_RESPONSE" | "ESCALATED";
 export type InvitationState = "awaiting_reply" | "confirmed" | "declined" | "no_response" | "escalated";
-export type Stage = "invite" | "counter" | "clarification";
+export type Stage = "invite" | "counter" | "clarification" | "manager_terms";
 
 export const TERMINAL: InvitationState[] = ["confirmed", "declined", "no_response", "escalated"];
 

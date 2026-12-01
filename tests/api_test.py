@@ -154,5 +154,35 @@ check("no deal above approved max", not over)
 st, r = call("POST", f"/api/campaigns/{cid}/replies", body={"invite_id": "INV-006", "message": "Actually yes!"})
 check("reply after close -> ignored, status unchanged", st == 200 and r["action"] == "ignored" and r["status"] == "DECLINED", f"{st} {r}")
 
+# ---- Manager decisions on escalations (human gate)
+ESC = [{"id": f"INV-10{i}"} for i in (1, 2, 3)]
+st, up2 = upload(roster(ESC), "escalations.xlsx")
+cid2 = up2["campaign_id"]
+for c in ESC:
+    call("POST", f"/api/campaigns/{cid2}/replies", body={"invite_id": c["id"], "message": "Yes, but I need 3 months exclusivity."})
+st, s2 = call("GET", f"/api/campaigns/{cid2}/summary")
+check("all escalated -> campaign complete, summary sent", s2["complete"] and s2["lines"] == ["INV-101 | ESCALATED | -", "INV-102 | ESCALATED | -", "INV-103 | ESCALATED | -"], str(s2["lines"]))
+st, r = call("POST", f"/api/campaigns/{cid2}/escalations", body={"invite_id": "INV-101", "decision": "maybe"})
+check("unknown manager decision -> 400", st == 400, f"{st} {r}")
+st, r = call("POST", f"/api/campaigns/{cid2}/escalations", body={"invite_id": "INV-101", "decision": "approve", "fee": 20000})
+check("approve above max -> 422, nothing changes", st == 422, f"{st} {r}")
+st, r = call("POST", f"/api/campaigns/{cid2}/escalations", body={"invite_id": "INV-101", "decision": "approve", "fee": "12,000"})
+check("manager approves at 12000 -> CONFIRMED 12000", st == 200 and r["status"] == "CONFIRMED" and float(r["fee"]) == 12000, f"{st} {r}")
+st, r = call("POST", f"/api/campaigns/{cid2}/escalations", body={"invite_id": "INV-101", "decision": "decline"})
+check("decision on a closed invitation -> 409", st == 409, f"{st} {r}")
+st, r = call("POST", f"/api/campaigns/{cid2}/escalations", body={"invite_id": "INV-102", "decision": "decline", "note": "Exclusivity isn't possible this season."})
+check("manager declines -> DECLINED", st == 200 and r["status"] == "DECLINED", f"{st} {r}")
+st, r = call("POST", f"/api/campaigns/{cid2}/escalations", body={"invite_id": "INV-103", "decision": "refuse_request"})
+check("refuse request, keep offer -> back IN_PROGRESS", st == 200 and r["status"] == "IN_PROGRESS" and not r["campaign_complete"], f"{st} {r}")
+st, r = call("POST", f"/api/campaigns/{cid2}/replies", body={"invite_id": "INV-103", "message": "Fair enough, yes at 10000 then."})
+check("creator accepts original terms -> CONFIRMED 10000", st == 200 and r["status"] == "CONFIRMED" and float(r["fee"]) == 10000, f"{st} {r}")
+st2, d2 = call("GET", f"/api/campaigns/{cid2}")
+want2 = "INV-101 | CONFIRMED | 12000\nINV-102 | DECLINED | -\nINV-103 | CONFIRMED | 10000"
+check("summary reflects manager decisions", d2["campaign"]["status"] == "complete" and "\n".join(d2["summary_lines"]) == want2, str(d2["summary_lines"]))
+subs = [e["subject"] for e in d2["emails"] if e["kind"] == "summary"]
+check("first summary exact, later ones marked updated", subs and subs[0] == "Creator outreach summary" and all(x == "Creator outreach summary (updated)" for x in subs[1:]) and len(subs) == 2, str(subs))
+creator_mail = [e for e in d2["emails"] if e["direction"] == "outbound" and e["kind"] not in ("escalation", "summary")]
+check("every creator email after a decision carries the invite ID", all(e["subject"].startswith("[INV-") for e in creator_mail))
+
 print(f"\n{'ALL PASSED' if not failures else f'{failures} FAILED'}  (campaign {cid})")
 sys.exit(1 if failures else 0)

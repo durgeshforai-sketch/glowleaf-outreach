@@ -11,16 +11,20 @@ export const config = {
   geminiModel: process.env.GEMINI_MODEL || "gemini-3.8-flash",
   geminiKey: process.env.GEMINI_API_KEY || "",
   resendKey: process.env.RESEND_API_KEY || "",
+  /** Gmail / Google Workspace mailbox the agent sends from and reads replies in (SMTP + IMAP, app password). */
+  gmailUser: (process.env.GMAIL_USER || "").trim(),
+  gmailAppPassword: (process.env.GMAIL_APP_PASSWORD || "").replace(/\s+/g, ""),
+  senderName: process.env.SENDER_NAME || "Glowleaf Creator Partnerships",
+  /** How far back to look in the inbox for creator replies. */
+  inboxLookbackDays: num(process.env.INBOX_LOOKBACK_DAYS, 3),
   emailFrom: process.env.EMAIL_FROM || "Glowleaf Outreach <onboarding@resend.dev>",
   /**
    * Which emails are actually delivered through Resend. Every email is always
    * recorded in the app's inbox regardless.
    *  none    – log only
    *  manager – deliver manager emails (escalations, summary, upload errors)
-   *  all     – deliver creator emails too (needs a verified Resend domain)
+   *  all     – deliver every email to the address in the roster (default when Gmail is configured)
    */
-  deliveryMode: (process.env.EMAIL_DELIVERY_MODE || "manager") as "none" | "manager" | "all",
-  /** Optional: send every real email to this address instead (demo / testing). */
-  redirectTo: process.env.EMAIL_REDIRECT_TO || "",
+  deliveryMode: (process.env.EMAIL_DELIVERY_MODE || (process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD ? "all" : "manager")) as "none" | "manager" | "all",
   cronSecret: process.env.CRON_SECRET || "",
 };

@@ -29,6 +29,8 @@ INV-004 | ESCALATED | -
 
 Every creator email subject starts with the invite ID, e.g. `[INV-001] Collaboration invite: Glow Serum Launch`.
 
+**The manager decides the exceptions.** On the campaign page every escalated invite has three buttons: *Approve and confirm* (at a fee up to the max), *Refuse request, keep offer* (the creator gets the original terms again) or *Decline creator*. The creator is emailed politely either way. If the summary already went out, the manager gets one `Creator outreach summary (updated)` after the last escalation is settled.
+
 **Broken files are rejected before anything is sent.** This covers a missing sheet or column, an invitation for a creator not on the list, a creator with no or an invalid email, an invitation with no or an invalid manager email, non-numeric or negative fees, max below standard, duplicate IDs, unreadable deadlines, empty sheets, and non-Excel files. The manager is emailed the full list of problems, and the dashboard and API show it too.
 
 ## Try it in one click
@@ -50,6 +52,7 @@ Optional `Replies` sheet (`invite_id, message`): scripted creator replies, playe
 | POST | `/api/upload` | Upload the roster (`multipart/form-data`, field `file`). `201` with `campaign_id`, or `422` with `errors[]` |
 | POST | `/api/campaigns/{id}/replies` | Creator reply: `{"invite_id":"INV-001","message":"I can do 12k"}` |
 | POST | `/api/replies` | Same, without the campaign id (latest invitation with that ID) |
+| POST | `/api/campaigns/{id}/escalations` | Manager decision on an escalated invite: `{"invite_id":"INV-004","decision":"approve","fee":12000}`. `decision` is `approve` (confirm at `fee`, never above the max), `refuse_request` (say no to the extra, keep the fee offer open) or `decline` |
 | POST | `/api/campaigns/{id}/advance` | Simulate waiting time passing (reminder → no-response). `?until=complete` closes everything |
 | GET | `/api/campaigns/{id}/summary` | Summary lines; `?format=text` returns exactly the email body |
 | GET | `/api/campaigns/{id}` | Full state: invitations, emails, AI readings, activity log |
@@ -69,18 +72,23 @@ curl "https://<app>/api/campaigns/<id>/summary?format=text"
 | Stage | Component |
 |---|---|
 | Trigger | Manager uploads the roster (dashboard or `POST /api/upload`) |
-| Input | Roster parser (`src/lib/roster.ts`); creator replies (`/replies` API / reply simulator) |
+| Input | Roster parser (`src/lib/roster.ts`); creator replies read from the mailbox every minute (`src/lib/inbound.ts`), plus the `/replies` API and reply simulator |
 | Context | Creator's fees, deliverables, deadline, conversation stage, last email sent (Supabase Postgres) |
 | Processing | Validator (rejects bad files), negotiation rulebook (`src/lib/rules.ts`), timers for reminders and no-response (`/api/tick`) |
 | AI | Gemini labels each reply: intent, fee asked, exclusivity/usage-rights asks (`src/lib/classifier.ts`), with a keyword safety net and fallback |
-| Output | Emails via Resend + inbox log, `ESCALATION [INV-xxx]` to the manager, `Creator outreach summary` |
+| Output | Real emails to the roster's addresses (Gmail SMTP) + inbox log, `ESCALATION [INV-xxx]` to the manager, `Creator outreach summary` |
 | Human gate | Escalations stop at the manager; she gets the summary |
 
-**Stack:** Next.js 16 (App Router) on Vercel · Supabase Postgres · Gemini (`gemini-3.8-flash`) · Resend · SheetJS.
+**Stack:** Next.js 16 (App Router) on Vercel · Supabase Postgres · Gemini (`gemini-3.8-flash`) · Gmail SMTP/IMAP (Resend fallback) · SheetJS.
 
-### Email delivery
+### Email: real send and receive
 
-Every email is stored and shown in the app's inbox. Manager emails (escalations, summary, upload errors) are delivered for real through Resend. Creator emails are logged (simulated) by default, because sending to arbitrary creator addresses needs a verified sending domain. Set `EMAIL_DELIVERY_MODE=all` once a domain is verified.
+- **Recipients come only from the uploaded sheet.** Creator emails go to the `email` column of the Creators sheet; escalations and the summary go to each invitation's `manager_email`. Nothing is hard-coded. Headers such as `Email IDs`, `Email ID`, `Manager Email ID` or `Max Price` are accepted as the template columns.
+- **Sending:** through the agent's Gmail / Google Workspace mailbox over SMTP (`GMAIL_USER` + `GMAIL_APP_PASSWORD`). Without those, Resend is used.
+- **Receiving:** every minute the scheduler calls `/api/tick`, which reads the same mailbox over IMAP. A message counts as a creator's reply when its subject contains the invite ID (`[INV-001]`, `Re: ...` is fine) and it comes from that invitation's creator. Quoted history is stripped, then the reply goes through the AI reader and the rulebook, and the answer is emailed back in the same thread. Each message is claimed once in `inbound_messages`, so nothing is answered twice.
+- **Manager by email:** the manager can answer an `ESCALATION [INV-xxx]` email with `APPROVE 12000`, `REFUSE` or `DECLINE`, or use the dashboard buttons.
+- Addresses on reserved test domains (`example.com`, `.test`) are logged but not sent, so the sample files never bounce.
+- Every email in and out is stored and shown on the dashboard and in the Inbox.
 
 ## Running locally
 

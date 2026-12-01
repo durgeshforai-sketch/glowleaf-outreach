@@ -28,7 +28,10 @@ export interface Decision {
     | "polite_no"
     | "unclear_close"
     | "reminder"
-    | "no_response";
+    | "no_response"
+    | "manager_approved"
+    | "manager_refused_request"
+    | "manager_declined";
   patch: Partial<Invitation>;
   emails: OutEmail[];
   note: string;
@@ -164,5 +167,50 @@ export function decideTimeout(inv: Invitation): Decision {
     patch: { state: "no_response", next_action_at: null, outcome_reason: "No reply after reminder" },
     emails: [],
     note: "Still no reply after the reminder. Marked NO_RESPONSE; will not be contacted again.",
+  };
+}
+
+export type ManagerChoice = "approve" | "refuse_request" | "decline";
+export const MANAGER_CHOICES: ManagerChoice[] = ["approve", "refuse_request", "decline"];
+
+/**
+ * HUMAN GATE — the manager's decision on an escalated invitation.
+ * Even here the approved maximum is a hard limit: approving above it is refused.
+ */
+export function decideEscalation(inv: Invitation, choice: ManagerChoice, fee: number | null, note = ""): Decision {
+  if (inv.state !== "escalated") throw new Error(`${inv.invite_id} is not waiting on a manager decision (status ${inv.state}).`);
+  const items = inv.escalation_reason || "the extra request";
+  const offered = inv.offered_fee ?? inv.standard_fee;
+
+  if (choice === "approve") {
+    const f = fee ?? offered;
+    if (!Number.isFinite(f) || f <= 0) throw new Error("The fee must be a positive number.");
+    if (f > inv.max_fee) throw new Error(`The fee ${f} is above ${inv.invite_id}'s approved maximum of ${inv.max_fee}.`);
+    return {
+      action: "manager_approved",
+      patch: { state: "confirmed", agreed_fee: f, offered_fee: f, next_action_at: null, outcome_reason: `Manager approved ${items}; agreed at ${f}` },
+      emails: [{ kind: "confirmation", to: "creator", ...tpl.managerApproved(inv, f, items, note) }],
+      note: `Manager approved ${items}. Deal confirmed at ${f} (standard ${inv.standard_fee}, max ${inv.max_fee}).`,
+    };
+  }
+  if (choice === "refuse_request") {
+    return {
+      action: "manager_refused_request",
+      patch: {
+        state: "awaiting_reply",
+        stage: "manager_terms",
+        reminder_sent: false,
+        next_action_at: minutesFromNow(config.reminderAfterMin),
+        outcome_reason: null,
+      },
+      emails: [{ kind: "manager_update", to: "creator", ...tpl.managerRefusedRequest({ ...inv, offered_fee: offered }, items, note) }],
+      note: `Manager turned down ${items} but kept the offer of ${offered} open. Waiting for the creator's answer.`,
+    };
+  }
+  return {
+    action: "manager_declined",
+    patch: { state: "declined", next_action_at: null, outcome_reason: `Manager declined ${items}` },
+    emails: [{ kind: "decline", to: "creator", ...tpl.managerDeclined(inv, items, note) }],
+    note: `Manager declined ${items}. Creator told politely. Marked DECLINED.`,
   };
 }

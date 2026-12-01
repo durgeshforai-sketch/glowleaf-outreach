@@ -2,11 +2,11 @@ import { Card } from "@/components/ui";
 
 const STAGES = [
   ["Trigger", "Manager uploads the roster (.xlsx) on the dashboard or via POST /api/upload."],
-  ["Input", "The file is parsed: Creators sheet + Invitations sheet. Creator replies arrive by email (or the reply simulator / API)."],
+  ["Input", "The file is parsed: Creators sheet + Invitations sheet. Creator replies are read from the mailbox every minute (subject carries [INV-xxx], sender must be that creator), or sent through the reply simulator / API."],
   ["Context", "Each creator's standard fee, approved max, deliverables, deadline, conversation stage and the last email we sent."],
   ["Processing", "Validation rejects broken files before anything is sent. The rulebook decides every fee, counter, reminder and close-out. Timers handle reminders and no-response."],
   ["AI", "Gemini reads each reply and labels it: accept, counter (with fee), decline, unclear, opt-out, plus exclusivity / usage-rights asks. It never sees the max fee and never decides."],
-  ["Output", "Emails to creators (subject starts [INV-xxx]), ESCALATION [INV-xxx] to the manager, and one Creator outreach summary when everything is closed."],
+  ["Output", "Real emails to the addresses in the sheet (subject starts [INV-xxx]), ESCALATION [INV-xxx] to the manager, and one Creator outreach summary when everything is closed."],
 ];
 
 const RULES = [
@@ -14,6 +14,7 @@ const RULES = [
   "Asks up to the approved max are agreed. Asks above it get one counter at the max. Still more after that: a polite no (DECLINED). Audience size or rival offers never move the max.",
   "A deal exists only when the creator clearly says yes to a specific fee.",
   "Exclusivity or ad-usage rights not in the brief: not agreed, not refused. The manager gets ESCALATION [INV-xxx] and the creator is told she'll get back to them.",
+  "The manager then decides each escalation on the dashboard: approve at a fee up to the max, refuse the extra request but keep the offer open, or decline. The creator is told politely either way.",
   "Unclear reply: one clarification. Still unclear: treated as a no.",
   "No reply: one reminder. Still nothing: NO_RESPONSE, not contacted again.",
   "\"Don't email me\": no further emails, ever. Recorded as DECLINED.",
@@ -24,6 +25,7 @@ const API = [
   ["POST", "/api/upload", "multipart/form-data, field file = roster .xlsx. 201 with campaign_id + invitations, or 422 with errors[] (nothing sent). A raw .xlsx body also works."],
   ["POST", "/api/campaigns/{id}/replies", 'JSON {"invite_id":"INV-001","message":"I can do 12k"}: a creator reply. Returns the new status, the AI reading and the emails sent.'],
   ["POST", "/api/replies", "Same, without the campaign id (uses the latest invitation with that invite_id). Optional campaign_id in the body."],
+  ["POST", "/api/campaigns/{id}/escalations", 'Manager decision on an escalation: {"invite_id":"INV-004","decision":"approve","fee":12000}. decision = approve (never above the max) | refuse_request (keep the original offer open) | decline.'],
   ["POST", "/api/campaigns/{id}/advance", "Simulates the wait passing: due reminders go out, then no-response. Add ?until=complete to close everything."],
   ["GET", "/api/campaigns/{id}/summary", "The summary lines (JSON). ?format=text returns exactly the email body: INV-001 | CONFIRMED | 12000"],
   ["GET", "/api/campaigns/{id}", "Everything: invitations, emails, AI readings, activity log."],

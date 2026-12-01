@@ -18,7 +18,32 @@ export interface ParsedRoster {
   managerEmails: string[];
 }
 
-const norm = (s: unknown) => String(s ?? "").trim().toLowerCase().replace(/[\s\-]+/g, "_");
+const norm = (s: unknown) =>
+  String(s ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+
+/** Header spellings we accept for each template column (e.g. "Email IDs", "Max Fee (INR)", "Influencer Name"). */
+const CREATOR_ALIASES: Record<string, string> = {
+  email_id: "email", email_ids: "email", emailid: "email", emailids: "email", e_mail: "email", email_address: "email", mail: "email", mail_id: "email",
+  creator_email: "email", creator_email_id: "email", influencer_email: "email", influencer_email_id: "email",
+  creator_name: "name", influencer_name: "name", influencer: "name", full_name: "name",
+  influencer_id: "creator_id", creatorid: "creator_id", id: "creator_id",
+  category: "niche",
+  standard_fee_inr: "standard_fee", standard_price: "standard_fee", standard_rate: "standard_fee", base_fee: "standard_fee", fee: "standard_fee",
+  max_fee_inr: "max_fee", maximum_fee: "max_fee", max_price: "max_fee", maximum_price: "max_fee", max_rate: "max_fee", approved_max: "max_fee", maximum_fee_inr: "max_fee",
+};
+const INVITATION_ALIASES: Record<string, string> = {
+  invite: "invite_id", inviteid: "invite_id", invitation_id: "invite_id",
+  influencer_id: "creator_id", creatorid: "creator_id",
+  campaign_name: "campaign",
+  deliverable: "deliverables",
+  deadline: "post_deadline", posting_deadline: "post_deadline", post_by: "post_deadline",
+  manager_email_id: "manager_email", manager_email_ids: "manager_email", manager_mail: "manager_email", manager_emailid: "manager_email",
+  manager: "manager_email", brand_manager_email: "manager_email", owner_email: "manager_email", owner_email_id: "manager_email",
+};
 const text = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 
 function findSheet(wb: XLSX.WorkBook, wanted: string[]): string | undefined {
@@ -26,10 +51,12 @@ function findSheet(wb: XLSX.WorkBook, wanted: string[]): string | undefined {
 }
 
 /** Read a sheet into objects keyed by normalised header. Returns header list and rows with their Excel row number. */
-function readSheet(ws: XLSX.WorkSheet) {
+function readSheet(ws: XLSX.WorkSheet, aliases: Record<string, string> = {}) {
   const grid = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, raw: true, defval: null, blankrows: false });
   if (!grid.length) return { headers: [] as string[], rows: [] as { row: number; v: Record<string, unknown> }[] };
-  const headers = (grid[0] || []).map(norm);
+  const raw = (grid[0] || []).map(norm);
+  // Map known alternative spellings onto the template's names, unless the template name is already present.
+  const headers = raw.map((h) => (aliases[h] && !raw.includes(aliases[h]) ? aliases[h] : h));
   const rows = [];
   for (let i = 1; i < grid.length; i++) {
     const r = grid[i] || [];
@@ -105,7 +132,7 @@ export function parseRoster(buf: ArrayBuffer | Buffer, fileName = "upload.xlsx")
   const invitations: InvitationRow[] = [];
   let invRows: { row: number; v: Record<string, unknown> }[] = [];
   if (invitesName) {
-    const { headers, rows } = readSheet(wb.Sheets[invitesName]);
+    const { headers, rows } = readSheet(wb.Sheets[invitesName], INVITATION_ALIASES);
     invRows = rows;
     const missing = INVITATION_COLUMNS.filter((c) => !headers.includes(c));
     if (missing.length) errors.push({ code: "MISSING_COLUMNS", sheet: "Invitations", message: `The Invitations sheet is missing column(s): ${missing.join(", ")}.` });
@@ -120,7 +147,7 @@ export function parseRoster(buf: ArrayBuffer | Buffer, fileName = "upload.xlsx")
   const creators = new Map<string, CreatorRow>();
   let creatorsUsable = false;
   if (creatorsName) {
-    const { headers, rows } = readSheet(wb.Sheets[creatorsName]);
+    const { headers, rows } = readSheet(wb.Sheets[creatorsName], CREATOR_ALIASES);
     const missing = CREATOR_COLUMNS.filter((c) => !headers.includes(c));
     if (missing.length) errors.push({ code: "MISSING_COLUMNS", sheet: "Creators", message: `The Creators sheet is missing column(s): ${missing.join(", ")}.` });
     if (!rows.length) errors.push({ code: "NO_CREATORS", sheet: "Creators", message: "The Creators sheet has no creators." });

@@ -115,6 +115,7 @@ export const KIND_LABEL: Record<string, string> = {
   confirmation: "Confirmation",
   decline: "Close-out",
   holding: "Holding reply",
+  manager_update: "Manager update",
   escalation: "Escalation",
   summary: "Summary",
   validation_error: "Upload error",
@@ -128,7 +129,7 @@ export function DeliveryTag({ d, error }: { d: string; error?: string | null }) 
     failed: "text-rose-700 bg-rose-50",
     received: "text-sky-700 bg-sky-50",
   };
-  const label: Record<string, string> = { sent: "Delivered via Resend", logged: "Logged (simulated)", failed: "Delivery failed", received: "Received" };
+  const label: Record<string, string> = { sent: "Sent", logged: "Logged only", failed: "Delivery failed", received: "Received" };
   return (
     <span title={error || undefined} className={`text-[10px] px-1.5 py-0.5 rounded ${map[d] || "bg-gray-100"}`}>
       {label[d] || d}

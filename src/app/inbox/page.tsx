@@ -55,7 +55,7 @@ export default function InboxPage() {
         <Kpi label="Sent to creators" value={all.filter((e) => e.direction === "outbound" && !["escalation", "summary", "validation_error"].includes(e.kind)).length} />
         <Kpi label="Creator replies" value={all.filter((e) => e.direction === "inbound").length} tone="text-sky-700" />
         <Kpi label="To manager" value={all.filter((e) => ["escalation", "summary", "validation_error"].includes(e.kind)).length} tone="text-amber-700" />
-        <Kpi label="Delivered via Resend" value={all.filter((e) => e.delivery === "sent").length} tone="text-emerald-700" hint={`${all.filter((e) => e.delivery === "failed").length} failed`} />
+        <Kpi label="Actually sent" value={all.filter((e) => e.delivery === "sent").length} tone="text-emerald-700" hint={`${all.filter((e) => e.delivery === "failed").length} failed`} />
       </div>
 
       <Card

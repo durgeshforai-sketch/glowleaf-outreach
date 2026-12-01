@@ -2,9 +2,9 @@ import { classifyReply } from "./classifier";
 import { config } from "./config";
 import { db, must } from "./db";
 import { recordInbound, sendEmail } from "./mailer";
-import { plainFee } from "./money";
+import { parseFee, plainFee } from "./money";
 import { parseRoster } from "./roster";
-import { decideReply, decideTimeout, type Decision } from "./rules";
+import { decideEscalation, decideReply, decideTimeout, MANAGER_CHOICES, type Decision, type ManagerChoice } from "./rules";
 import { tpl } from "./templates";
 import { STATUS_LABEL, TERMINAL, type Campaign, type Classification, type EmailRecord, type Invitation, type ValidationIssue } from "./types";
 
@@ -206,7 +206,7 @@ export interface ReplyResult {
   summary: string | null;
 }
 
-export async function handleReply(a: { campaignId?: string | null; inviteId: string; message: string; from?: string }): Promise<ReplyResult> {
+export async function handleReply(a: { campaignId?: string | null; inviteId: string; message: string; from?: string; messageId?: string | null; subject?: string }): Promise<ReplyResult> {
   const inviteId = (a.inviteId || "").trim();
   if (!inviteId) throw new AppError(400, "invite_id is required.");
   if (typeof a.message !== "string") throw new AppError(400, "message must be text.");
@@ -236,9 +236,10 @@ export async function handleReply(a: { campaignId?: string | null; inviteId: str
     invitationId: inv.id,
     inviteId: inv.invite_id,
     from: a.from || inv.creator_email || "creator",
-    subject: `Re: ${lastOut[0]?.subject || `[${inv.invite_id}]`}`,
+    subject: a.subject || `Re: ${lastOut[0]?.subject || `[${inv.invite_id}]`}`,
     body: a.message,
     ai,
+    messageId: a.messageId ?? null,
   });
 
   let decision = decideReply(inv, ai, a.message);
@@ -318,24 +319,104 @@ export async function checkCompletion(campaignId: string): Promise<boolean> {
   const invs = must(await db().from("invitations").select().eq("campaign_id", campaignId), "load invitations") as Invitation[];
   if (!invs.length || invs.some((i) => !TERMINAL.includes(i.state))) return false;
   const all = summaryLines(invs);
+  const text = all.join("\n");
   // Claim the summary so it is only ever sent once.
   const claimed = must(
     await db()
       .from("campaigns")
-      .update({ status: "complete", completed_at: new Date().toISOString(), summary_sent_at: new Date().toISOString(), summary_text: all.join("\n") })
+      .update({ status: "complete", completed_at: new Date().toISOString(), summary_sent_at: new Date().toISOString(), summary_text: text })
       .eq("id", campaignId)
       .is("summary_sent_at", null)
       .select(),
     "complete campaign",
   ) as Campaign[];
-  if (!claimed.length) return false;
+  let updated = false;
+  if (!claimed.length) {
+    // Already summarised. Only a manager decision on an escalation can change a closed invitation,
+    // so if the lines differ, send the manager one updated summary (claimed the same way).
+    const camp = must(await db().from("campaigns").select().eq("id", campaignId).single(), "load campaign") as Campaign;
+    if (camp.status !== "complete") await db().from("campaigns").update({ status: "complete" }).eq("id", campaignId);
+    // Unchanged, or the manager is still working through escalations: wait and send one update at the end.
+    if (camp.summary_text === text || invs.some((i) => i.state === "escalated")) return false;
+    let q = db().from("campaigns").update({ completed_at: new Date().toISOString(), summary_text: text }).eq("id", campaignId);
+    q = camp.summary_text === null ? q.is("summary_text", null) : q.eq("summary_text", camp.summary_text);
+    const again = must(await q.select(), "update summary") as Campaign[];
+    if (!again.length) return false;
+    updated = true;
+  }
   const managers = [...new Set(invs.map((i) => i.manager_email!).filter(Boolean))];
   for (const m of managers) {
     const lines = summaryLines(invs.filter((i) => i.manager_email === m));
-    await sendEmail({ campaignId, kind: "summary", to: m, ...tpl.summary(lines) });
+    await sendEmail({ campaignId, kind: "summary", to: m, ...tpl.summary(lines, updated) });
   }
-  await logEvent(campaignId, "summary_sent", `All ${invs.length} invitations accounted for. Summary emailed to ${managers.join(", ")}.`);
+  await logEvent(
+    campaignId,
+    "summary_sent",
+    updated
+      ? `Statuses changed after the manager's decision. Updated summary emailed to ${managers.join(", ")}.`
+      : `All ${invs.length} invitations accounted for. Summary emailed to ${managers.join(", ")}.`,
+  );
   return true;
+}
+
+// ----------------------------------------------------------------------------
+// Manager decisions on escalations (human gate)
+// ----------------------------------------------------------------------------
+export async function resolveEscalation(a: { campaignId: string; inviteId: string; decision: string; fee?: unknown; note?: unknown }) {
+  const choice = String(a.decision || "").trim().toLowerCase() as ManagerChoice;
+  if (!MANAGER_CHOICES.includes(choice)) throw new AppError(400, `decision must be one of: ${MANAGER_CHOICES.join(", ")}.`);
+  const inviteId = String(a.inviteId || "").trim();
+  if (!inviteId) throw new AppError(400, "invite_id is required.");
+  let fee: number | null = null;
+  if (a.fee !== undefined && a.fee !== null && a.fee !== "") {
+    fee = parseFee(a.fee);
+    if (fee === null) throw new AppError(400, "fee must be a number, e.g. 12000.");
+  }
+  const note = typeof a.note === "string" ? a.note.slice(0, 1000) : "";
+
+  const found = must(
+    await db().from("invitations").select().eq("campaign_id", a.campaignId).ilike("invite_id", inviteId).limit(1),
+    "find invitation",
+  ) as Invitation[];
+  if (!found.length) throw new AppError(404, `No invitation ${inviteId} in this campaign.`);
+  let inv = found[0];
+  if (inv.state !== "escalated") throw new AppError(409, `${inv.invite_id} is ${STATUS_LABEL[inv.state]}, not waiting on a manager decision.`);
+
+  let decision: Decision;
+  try {
+    decision = decideEscalation(inv, choice, fee, note);
+  } catch (e) {
+    throw new AppError(422, (e as Error).message);
+  }
+  let applied = false;
+  for (let attempt = 0; attempt < 3 && !applied; attempt++) {
+    applied = await applyDecision(inv, decision, "manager");
+    if (!applied) {
+      inv = await loadInvitation(inv.id);
+      if (inv.state !== "escalated") throw new AppError(409, `${inv.invite_id} changed while deciding; it is now ${STATUS_LABEL[inv.state]}.`);
+      decision = decideEscalation(inv, choice, fee, note);
+    }
+  }
+  if (!applied) throw new AppError(409, "Could not save the decision, please try again.");
+
+  if (choice === "refuse_request") {
+    await db().from("campaigns").update({ status: "active", completed_at: null }).eq("id", inv.campaign_id).eq("status", "complete");
+  }
+  const summarySent = await checkCompletion(inv.campaign_id);
+  const after = await loadInvitation(inv.id);
+  const campaign = must(await db().from("campaigns").select().eq("id", inv.campaign_id).single(), "load campaign") as Campaign;
+  return {
+    invite_id: after.invite_id,
+    campaign_id: after.campaign_id,
+    status: STATUS_LABEL[after.state],
+    action: decision.action,
+    note: decision.note,
+    fee: after.state === "confirmed" ? after.agreed_fee : null,
+    emails_sent: decision.emails.map((e) => ({ kind: e.kind, to: after.creator_email!, subject: e.subject })),
+    summary_sent: summarySent,
+    campaign_complete: campaign.status === "complete",
+    summary: campaign.summary_text,
+  };
 }
 
 // ----------------------------------------------------------------------------
